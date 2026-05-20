@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  # 1. LLM Сервер (llama.cpp)
+  llama-cpp:
+    build: .
+    container_name: llama-cpp
+    restart: always
+    
+
+    volumes:
+      - ./models:/models
+
+    command:
+      - "./build/bin/llama-server"
+      - "-m"
+      - "/models/qwen2.5-1.5b-instruct-q3_k_m.gguf"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8080"
+      - "-c"
+      - "2048"
+      # Добавим параметр для многоядерности процессора (ускорит генерацию)
+      - "-t"
+      - "4"
+
+    networks:
+      - ai-network
+
+  # 2. Поисковик (SearXNG)
+  searxng:
+    image: searxng/searxng:latest
+    container_name: searxng
+    restart: always
+    ports:
+      - "8888:8080" # Для доступа из браузера
+    volumes:
+      - ./searxng:/etc/searxng
+    environment:
+      - BASE_URL=http://localhost:8080/
+    networks:
+      - ai-network
+
+  # 3. Интерфейс (Open WebUI)
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    restart: always
+    ports:
+      - "8081:8080" # Для доступа из браузера
+    depends_on:
+      - llama-cpp
+      - searxng
+    environment:
+      - OPENAI_API_BASE_URL=http://llama-cpp:8080/v1
+      - OPENAI_API_KEY=sk-dummy 
+      # Настройки поиска
+      - ENABLE_RAG_WEB_SEARCH=true
+      - RAG_WEB_SEARCH_ENGINE=searxng
+      - SEARXNG_QUERY_URL=http://searxng:8080/search?q=<query>
+    
+    volumes:
+      - open-webui:/app/backend/data
+    networks:
+      - ai-network
+
+networks:
+  ai-network:
+    external: true
+
+volumes:
+  open-webui:
+    external: true
