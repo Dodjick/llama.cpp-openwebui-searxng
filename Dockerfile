@@ -1,7 +1,6 @@
-# Используем обычный легкий Ubuntu (без CUDA)
-FROM ubuntu:22.04
+# --- ЭТАП 1: Сборка ---
+FROM ubuntu:22.04 AS builder
 
-# Устанавливаем инструменты сборки
 RUN apt-get update && apt-get install -y \
     git \
     cmake \
@@ -9,21 +8,31 @@ RUN apt-get update && apt-get install -y \
     wget \
     && rm -rf /var/lib/apt/lists/*
 
-# Клонируем репозиторий
 WORKDIR /app
 RUN git clone https://github.com/ggerganov/llama.cpp.git
 
-# Заходим в папку и собираем
-# Флагов типа CUBLAS не указываем — соберется версия только для процессора
 WORKDIR /app/llama.cpp
-RUN cmake -B build
 
-# Собираем (используем 4 ядра, чтобы не повесить комп)
-RUN cmake --build build -j 4
+# ВАЖНО: Добавляем -DBUILD_SHARED_LIBS=OFF
+# Это заставит не создавать .so файлы, а всё зашить внутрь llama-server
+RUN cmake -B build -DLLAMA_STATIC=ON -DBUILD_SHARED_LIBS=OFF
 
-# Папка для моделей
+# Собираем конкретную цель llama-server
+RUN cmake --build build -j 4 --target llama-server
+
+# --- ЭТАП 2: Финальный образ ---
+FROM ubuntu:22.04
+
+# Обязательная библиотека для OpenMP (часто нужна даже для статических сборок на Ubuntu)
+RUN apt-get update && apt-get install -y \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Копируем бинарник
+COPY --from=builder /app/llama.cpp/build/bin/llama-server /usr/local/bin/llama-server
+
 RUN mkdir -p /models
 
 EXPOSE 8080
 
-CMD ["./build/bin/llama-server", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["llama-server", "--host", "0.0.0.0", "--port", "8080"]

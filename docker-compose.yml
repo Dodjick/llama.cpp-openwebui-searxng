@@ -12,7 +12,7 @@ services:
       - ./models:/models
 
     command:
-      - "./build/bin/llama-server"
+      - "llama-server"
       - "-m"
       - "/models/qwen2.5-1.5b-instruct-q3_k_m.gguf"
       - "--host"
