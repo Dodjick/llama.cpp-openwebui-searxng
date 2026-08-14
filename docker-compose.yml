@@ -1,56 +1,30 @@
 version: '3.8'
 
+  # docker-compose.yml (обновленная часть)
 services:
-  # 1. LLM Сервер (llama.cpp)
   llama-cpp:
     build: .
     container_name: llama-cpp
     restart: always
-    # Привязываем контейнер строго к первым 8 физическим ядрам процессора CPU 0
-    cpuset: "0-7"
-    # Разрешаем контейнеру использовать межпроцессное чередование NUMA
     cap_add:
       - SYS_NICE
-
-
     volumes:
-      - /home/user/llama.cpp-openwebui-searxng/models:/models
+      - /home/user/llama.cpp-openwebui-seearxng/models:/models
+      # Добавьте монтирование файла models.ini
+      - ./models.ini:/models/models.ini:ro
 
     command:
       - "llama-server"
-      - "-m"
-      - "/models/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
-#      - "--model-draft"
-#      - "/models/qwen2.5-3b-instruct-q4_k_m.gguf"
-#      - "--spec-draft-n-max"
-#      - "5"
+      - "--models-preset"
+      - "/models/models.ini" # Указываем путь к файлу внутри контейнера
       - "--host"
       - "0.0.0.0"
       - "--port"
       - "8080"
-      - "-c"
-      - "262144"
-      - "--ubatch-size"
-      - "512"          
-      - "-b"
-      - "2048"
-      # Добавим параметр для многоядерности процессора (ускорит генерацию)
-      - "-t" # 8 физических ядер для генерации
-      - "8"
-      - "-tb"
-      - "8" # 8 физических ядер для обработки промпта
-      # Загрузка в ОЗУ
-      # Флаг --no-mmap удален, так как Docker с включенным --numa distribute эффективнее работает с mmap
-      # - "--no-mmap"
-      #- "-ctk"
-      #- "q4_0"            # Квантование Key-кэша (критично для экономии ОЗУ)
-      #- "-ctv"
-      #- "q4_0"            # Квантование Value-кэша
-      #- "--numa"
-      #- "distribute"      # Активация 4-канального режима вашей памяти
-      # Когда llama.cpp читает GGUF-файл современной модели Qwen, он автоматически применяет нужные параметры явно из метаданных самой модели.
-      # - "--rope-freq-scale"
-      # - "0.5"
+      # Уберите параметр -m /models/... — теперь модели управляются через preset
+      # Уберите параметры --ubatch-size, -b, -t, -tb, если они есть в preset
+      # Они будут унаследованы из секции [*] в models.ini
+      # Если нужно, переопределите их для конкретной модели в models.ini
 
     networks:
       - ai-network
